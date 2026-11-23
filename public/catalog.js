@@ -6,7 +6,6 @@ const row = (symbol, name, note, unit) => ({ symbol, name, note, unit });
 
 export const CATALOG = {
   'equities/Americas and Europe/United States': [
-    row('.RUT', 'Russell 2000', 'Small caps'),
     row('.NYA', 'NYSE Composite'),
     row('.VIX', 'VIX', 'S&P 500 volatility'),
   ],

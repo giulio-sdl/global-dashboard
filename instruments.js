@@ -57,6 +57,9 @@ export const SECTIONS = [
             { symbol: '.SPX', name: 'S&P 500', holdings: { fund: 253743, etf: 'iShares Core S&P 500 UCITS ETF' }, proxy: future('@SP.1', 'S&P 500 futures') },
             { symbol: '.DJI', name: 'Dow Jones', note: 'Industrial Average', holdings: { fund: 253713, etf: 'iShares Dow Jones Industrial Average UCITS ETF' }, proxy: future('@DJ.1', 'Dow futures') },
             { symbol: '.NDX', name: 'Nasdaq 100', holdings: { fund: 253741, etf: 'iShares NASDAQ 100 UCITS ETF' }, proxy: future('@ND.1', 'Nasdaq 100 futures') },
+            // No `holdings`: the iShares Russell 2000 fund on ishares.com/ch (338199) is a swap ETF,
+            // and its holdings file lists the shares it keeps as collateral, not the index's members.
+            { symbol: '.RUT', name: 'Russell 2000', note: 'Small caps', proxy: future('@TFS.1', 'Russell 2000 futures') },
           ]),
           country('Europe', ['eu'], [
             { symbol: '.STOXX', name: 'STOXX 600', note: 'Europe', holdings: { fund: 251931, etf: 'iShares STOXX Europe 600 UCITS ETF (DE)' }, proxy: etf('VGK', 'Vanguard FTSE Europe ETF') },

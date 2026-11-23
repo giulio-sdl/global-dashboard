@@ -41,7 +41,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   change, how far below the all-time high (see "From ATH"), trend and exchange status. The list is `OVERVIEW` in [instruments.js](instruments.js), and can be
   changed from the page (see "Changing the instruments").
 - A bar that stays in view while scrolling, with links to each section and the period selector.
-- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two or three per country, each country with its
+- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two to four per country, each country with its
   exchange status (open, lunch break, pre-market, after-hours, closed, holiday) and a countdown to the next
   open or close.
 - **Since close**: cash indexes do not trade outside their session, so while an exchange is shut each index
@@ -52,7 +52,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   US dollars, so their figure includes currency moves.
 - **Detail panel**: click any row or tile to open a panel with its key figures and a larger chart with its
   own period buttons, from one day to ten years. Beside the chart's caption is the change over the period
-  selected. For 11 of the 17 indexes it also shows the
+  selected. For 11 of the 20 indexes it also shows the
   constituents over the period selected there: which ones lifted or dragged the index most, the same by sector,
   and a sortable table of every constituent with its weight.
 - **Company panel**: click a company's name in an index's panel for its price chart (the same eight periods,
@@ -203,8 +203,8 @@ The preferred order is Yahoo Finance, then CNBC, FRED and SEC EDGAR. In practice
 
 Quotes and intraday bars come from CNBC's public quote feed, proxied and cached by [server.js](server.js)
 (quotes 10 s, intraday charts 3 min, longer history 10 min to 6 h, the whole history behind the all-time
-highs a day). It needs no API key. US cash indexes, ETFs and currencies are real-time; other indexes,
-futures and commodities are delayed by roughly 10–20 minutes.
+highs a day). It needs no API key. US cash indexes (except the Russell 2000, about 15 minutes late), ETFs and
+currencies are real-time; other indexes, futures and commodities are delayed by roughly 10–20 minutes.
 
 The Mac's own resolver sometimes says one of CNBC's hosts does not exist, for a minute or so at a time, while
 the DNS server answers for it as usual; on 2026-10-23 that took out the search box's lookup
@@ -321,9 +321,11 @@ day with the figures to that day.
 Index weights are not published by any free quote feed, so [holdings.js](holdings.js) reads them from the daily
 holdings file of an iShares ETF tracking each index (ishares.com/ch), cached for 12 hours, and prices the
 constituents through the CNBC feed. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
-product id on that site. There is no such fund for TOPIX, Shanghai Composite, Shenzhen Component, Hang Seng,
-Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are not
-quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
+product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen Component,
+Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. The Russell 2000 opens without them too:
+its one iShares fund there is a swap ETF, whose holdings file lists the shares it keeps as collateral, not the
+index's members. Copenhagen, Vienna and Warsaw listings are not quoted by the feed, which leaves about 4% of the
+STOXX Europe 600 by weight without a price.
 
 Two quirks of the feed are handled in [server.js](server.js). Shortly before an exchange opens it clears the
 day's figures (change reads 0.00); until trading starts the dashboard shows the last session's change instead,
