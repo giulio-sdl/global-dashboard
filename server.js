@@ -47,7 +47,7 @@ const HOLDINGS_TTL_MS = 12 * 3600_000;
 const REFERENCE_TTL_MS = 30 * 60_000;
 const FRED_TTL_MS = 6 * 3600_000; // FRED adds one figure a day
 const BACKUP_AFTER_MS = 12 * 3600_000;
-const REFERENCE_CONCURRENCY = 16; // several hundred small requests per index and period
+const REFERENCE_CONCURRENCY = 16; // several hundred small requests per index and period, two thousand for the Russell 2000
 const SPARK_TTL_MS = 180_000;
 const SPARK_CONCURRENCY = 8;
 const SESSION_GAP_MS = 3 * 3600_000; // a longer pause than this starts a new session
@@ -474,7 +474,7 @@ function keyed(ttlMs, load) {
   };
 }
 
-const holdingsOf = keyed(HOLDINGS_TTL_MS, (item) => loadHoldings(item.holdings.fund));
+const holdingsOf = keyed(HOLDINGS_TTL_MS, (item) => loadHoldings(item.holdings));
 
 // An index's holdings, each with the symbol it is quoted under and its live quote.
 const pricedOf = keyed(CONSTITUENT_TTL_MS, async (item) => {

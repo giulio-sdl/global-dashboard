@@ -4,7 +4,7 @@
 // opens on top of the index panel and closes back to it.
 import { chartFigure } from './figure.js';
 import { changeText, lineView } from './periods.js';
-import { $, el, fmt, getJson, renderExtended, signed, timeLabel } from './util.js';
+import { $, el, fmt, fmtWeight, getJson, renderExtended, signed, timeLabel } from './util.js';
 
 const dialog = $('#company');
 const chart = chartFigure($('.d-chart', dialog), (period) => { if (open) showChart(period); });
@@ -369,7 +369,7 @@ function render() {
   if (!open) return;
   const { row, index, data, error } = open;
   const q = data?.quote;
-  $('.d-sub', dialog).textContent = [row.ticker ?? row.symbol, q?.stats?.exchange ?? row.exchange, row.sector, index && `${fmt(row.weight, 2)}% of ${index.name}`].filter(Boolean).join(' · ');
+  $('.d-sub', dialog).textContent = [row.ticker ?? row.symbol, q?.stats?.exchange ?? row.exchange, row.sector, index && `${fmtWeight(row.weight)}% of ${index.name}`].filter(Boolean).join(' · ');
   $('.dq-last', dialog).textContent = fmt(q?.last ?? row.last, q?.dp ?? row.dp);
   const move = changeText(q?.changePct ?? null, false);
   const moved = $('.dq-chg', dialog);
