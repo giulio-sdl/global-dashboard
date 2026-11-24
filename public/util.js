@@ -47,6 +47,14 @@ export function fmt(value, dp = 2) {
   return formatters.get(dp).format(value);
 }
 
+// A constituent's weight in percent, to two decimals. One that would read 0.00
+// gets a third, and under 0.0005 it reads <0.001: only the Russell 2000's
+// weights, worked out from market values, go that low.
+export function fmtWeight(weight) {
+  if (weight == null || weight >= 0.005) return fmt(weight, 2);
+  return weight >= 0.0005 ? fmt(weight, 3) : '<0.001';
+}
+
 // Direction is judged on the rounded value so "+0.00" never shows as a move.
 export function signed(value, dp = 2, suffix = '') {
   if (value == null) return { text: '—', dir: 'na' };

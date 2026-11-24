@@ -28,8 +28,9 @@ export const MARKETS = {
 // status, and its last column shows the move since the close while the
 // exchange is shut. Per index:
 //   holdings  the constituents shown in its detail panel: `fund` is the product
-//             id of an iShares ETF tracking the index on ishares.com/ch, whose
-//             daily holdings file supplies the weights.
+//             id of an iShares ETF tracking the index on ishares.com/ch (or on
+//             ishares.com/us, with `site: 'us'`), whose daily holdings file
+//             supplies the weights.
 //   proxy     what the move since the close is read from: an index future, or
 //             a US-listed ETF holding the same market. `tag` is the short label.
 //   market    the exchange, where it differs from the group's first one.
@@ -57,6 +58,9 @@ export const SECTIONS = [
             { symbol: '.SPX', name: 'S&P 500', holdings: { fund: 253743, etf: 'iShares Core S&P 500 UCITS ETF' }, proxy: future('@SP.1', 'S&P 500 futures') },
             { symbol: '.DJI', name: 'Dow Jones', note: 'Industrial Average', holdings: { fund: 253713, etf: 'iShares Dow Jones Industrial Average UCITS ETF' }, proxy: future('@DJ.1', 'Dow futures') },
             { symbol: '.NDX', name: 'Nasdaq 100', holdings: { fund: 253741, etf: 'iShares NASDAQ 100 UCITS ETF' }, proxy: future('@ND.1', 'Nasdaq 100 futures') },
+            // From the US site: the Swiss site's one Russell 2000 fund (338199) is a swap ETF, and its
+            // holdings file lists the shares it keeps as collateral, not the index's members.
+            { symbol: '.RUT', name: 'Russell 2000', note: 'Small caps', holdings: { fund: 239710, site: 'us', etf: 'iShares Russell 2000 ETF' }, proxy: future('@TFS.1', 'Russell 2000 futures') },
           ]),
           country('Europe', ['eu'], [
             { symbol: '.STOXX', name: 'STOXX 600', note: 'Europe', holdings: { fund: 251931, etf: 'iShares STOXX Europe 600 UCITS ETF (DE)' }, proxy: etf('VGK', 'Vanguard FTSE Europe ETF') },

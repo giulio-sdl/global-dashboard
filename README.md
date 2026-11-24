@@ -41,7 +41,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   change, how far below the all-time high (see "From ATH"), trend and exchange status. The list is `OVERVIEW` in [instruments.js](instruments.js), and can be
   changed from the page (see "Changing the instruments").
 - A bar that stays in view while scrolling, with links to each section and the period selector.
-- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two or three per country, each country with its
+- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two to four per country, each country with its
   exchange status (open, lunch break, pre-market, after-hours, closed, holiday) and a countdown to the next
   open or close.
 - **Since close**: cash indexes do not trade outside their session, so while an exchange is shut each index
@@ -52,7 +52,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   US dollars, so their figure includes currency moves.
 - **Detail panel**: click any row or tile to open a panel with its key figures and a larger chart with its
   own period buttons, from one day to ten years. Beside the chart's caption is the change over the period
-  selected. For 11 of the 17 indexes it also shows the
+  selected. For 12 of the 20 indexes it also shows the
   constituents over the period selected there: which ones lifted or dragged the index most, the same by sector,
   and a sortable table of every constituent with its weight.
 - **Company panel**: click a company's name in an index's panel for its price chart (the same eight periods,
@@ -91,11 +91,12 @@ and every visitor's refreshes go to the data feeds through the one server.
 - **How constituent contributions are worked out**: a name's contribution is its weight at the start of the
   period times its price change. Only today's weights are known, so the starting weight is worked back from
   them, and the contributions add up to the move of the whole basket. Beyond one day each constituent needs
-  one small history request, so a period is slow the first time (about 7 seconds for the S&P 500) and cached
-  for 30 minutes. It uses today's members only: over years, companies that joined or left the index are not
-  accounted for, and constituent prices exclude the dividends that total-return indexes (DAX, SPI) include,
-  so the total drifts from the index's own change. The panel says so whenever the gap is material. A
-  constituent whose price history has a break (a change of trading currency, for instance) is left out.
+  one small history request, so a period is slow the first time (about 7 seconds for the S&P 500, half a minute
+  for the Russell 2000's 1,950 members) and cached for 30 minutes. It uses today's members only: over years,
+  companies that joined or left the index are not accounted for, and constituent prices exclude the dividends
+  that total-return indexes (DAX, SPI) include, so the total drifts from the index's own change. The panel says
+  so whenever the gap is material. A constituent whose price history has a break (a change of trading currency,
+  for instance) is left out.
 - **Crypto**: seven indexes (CoinDesk 20 and 5; S&P Broad Digital Market, MegaCap, ex-MegaCap, Bitcoin and
   Ethereum), and Bitcoin, Ether, XRP, BNB, Solana, Tron and Sui in US dollars. The S&P indexes have no intraday chart, and
   the three broad ones update once a day.
@@ -203,8 +204,8 @@ The preferred order is Yahoo Finance, then CNBC, FRED and SEC EDGAR. In practice
 
 Quotes and intraday bars come from CNBC's public quote feed, proxied and cached by [server.js](server.js)
 (quotes 10 s, intraday charts 3 min, longer history 10 min to 6 h, the whole history behind the all-time
-highs a day). It needs no API key. US cash indexes, ETFs and currencies are real-time; other indexes,
-futures and commodities are delayed by roughly 10–20 minutes.
+highs a day). It needs no API key. US cash indexes (except the Russell 2000, about 15 minutes late), ETFs and
+currencies are real-time; other indexes, futures and commodities are delayed by roughly 10–20 minutes.
 
 The Mac's own resolver sometimes says one of CNBC's hosts does not exist, for a minute or so at a time, while
 the DNS server answers for it as usual; on 2026-10-23 that took out the search box's lookup
@@ -321,9 +322,27 @@ day with the figures to that day.
 Index weights are not published by any free quote feed, so [holdings.js](holdings.js) reads them from the daily
 holdings file of an iShares ETF tracking each index (ishares.com/ch), cached for 12 hours, and prices the
 constituents through the CNBC feed. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
-product id on that site. There is no such fund for TOPIX, Shanghai Composite, Shenzhen Component, Hang Seng,
-Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are not
-quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
+product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen Component,
+Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are
+not quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
+
+The Russell 2000's constituents come from ishares.com/us instead (`site: 'us'`), from the iShares Russell 2000
+ETF (IWM): the Swiss site's one Russell 2000 fund is a swap ETF, whose holdings file lists the shares it keeps as
+collateral, not the index's members. Its file is read differently in two ways:
+
+- **Weights from market values.** The files round weights to two decimals, so some 250 of the index's 1,950
+  members read 0.00%. Each weight is worked out instead the way iShares works it out, from the market values the
+  US file lists: the holding's value over that of everything the fund holds. The panel shows a third decimal
+  where two would read 0.00, and "<0.001%" below that. The Swiss files round the same way, which leaves out the
+  SPI's 31 smallest members (of 202), but they also list suspended shares and temporary lines at 0.00%, so their
+  weights are taken as written.
+- **Leftovers left out.** The file also lists some twenty lines the fund still holds after buyouts and spin-offs:
+  rights to a later payment (CVRs), warrants, escrow and unlisted shares, and shares of companies since wound up.
+  They have no ticker, trade on no exchange or only over the counter, are priced at 0.00, or say what they are at
+  the end of their name, and are not index members.
+
+With that many members its panel takes a few seconds to open the first time, and about half a minute the first
+time a longer period is chosen (see "How constituent contributions are worked out").
 
 Two quirks of the feed are handled in [server.js](server.js). Shortly before an exchange opens it clears the
 day's figures (change reads 0.00); until trading starts the dashboard shows the last session's change instead,

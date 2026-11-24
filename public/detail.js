@@ -5,7 +5,7 @@
 import { openCompany } from './company.js';
 import { chartFigure } from './figure.js';
 import { changeText, lineView, PERIOD_NAME, PERIOD_SHORT, PERIODS } from './periods.js';
-import { $, el, fmt, getJson, renderExtended, signed, timeLabel } from './util.js';
+import { $, el, fmt, fmtWeight, getJson, renderExtended, signed, timeLabel } from './util.js';
 
 const REFRESH_MS = 60_000;
 const LINES_TTL_MS = 180_000;
@@ -277,7 +277,7 @@ function moverList(title, rows, scale) {
     const bar = el('i', { class: r.contribution > 0 ? 'up' : 'down' });
     bar.style.width = `${Math.max(1.5, (Math.abs(r.contribution) / scale) * 100)}%`;
     list.append(el('li', {},
-      el('span', { class: 'mv-name' }, companyLink(r, 'b'), el('small', { text: `${r.ticker} · ${fmt(r.weight, 2)}% of index` })),
+      el('span', { class: 'mv-name' }, companyLink(r, 'b'), el('small', { text: `${r.ticker} · ${fmtWeight(r.weight)}% of index` })),
       el('span', { class: `mv-chg ${chg.dir}`, text: chg.text }),
       el('span', { class: 'mv-bar' }, bar),
       el('span', { class: 'mv-val', text: points(r.contribution) }),
@@ -345,7 +345,7 @@ function constituentTable(d) {
     body.append(el('tr', {},
       el('th', { scope: 'row' }, companyLink(r, 'span'), el('span', { class: 'sub', text: r.ticker })),
       el('td', { class: 'd-sector', text: r.sector }),
-      el('td', { text: `${fmt(r.weight, 2)}%` }),
+      el('td', { text: `${fmtWeight(r.weight)}%` }),
       el('td', { class: 'd-last', text: r.last == null ? '—' : fmt(r.last, r.dp) }),
       el('td', { class: chg.dir, text: chg.text }),
       el('td', { text: r.contribution == null ? '—' : points(r.contribution) }),
