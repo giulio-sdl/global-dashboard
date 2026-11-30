@@ -136,7 +136,10 @@ and every visitor's refreshes go to the data feeds through the one server.
 - **How periods are measured**: always from a closing level, counted back from the instrument's latest
   session. Five days is the close five sessions earlier; months and years are the last close on or before the
   same date that long ago (the last weekly close for 5Y and 10Y). Futures use the continuous front-month
-  contract, so their long-period changes include contract rolls.
+  contract, so their long-period changes include contract rolls. Currencies, the dollar index, the CoinDesk 5
+  and urea trade again from Sunday evening, which the feed gives a daily bar of its own: that evening counts
+  towards Monday's session, not as a session, and a month back that falls on a weekend is Friday's close. An
+  index's weekend bars do count, since its exchange opened (India's budget day and Diwali trading).
 - **Which session a quote belongs to** is worked out from the close its 1-day change is measured from, found
   among the daily closes, not from the date on the quote. The feed dates the closing quote of a US-listed
   fund a day early, dates a future by the calendar day of its last trade, and moves to today's date before a
@@ -372,7 +375,9 @@ explain, the implied one is shown.
 Known weak spots of the feed, not corrected: the daily history of thinly traded contracts has gaps that differ
 from one request to the next (nickel most of all), and the S&P Bitcoin and Ethereum indexes get yesterday's
 daily close a few hours late. When one of the last five closes is missing, that row's 5-day change is measured
-from a session too early until the history is next refreshed (hourly).
+from a session too early until the history is next refreshed (hourly). Urea's history also has a bar for the
+evening of a holiday it reopens on (Thanksgiving), which counts as a session, so for a week after it its 5-day
+change starts a session late.
 
 The weekly history behind the all-time highs sometimes comes back shorter for the same row: platinum's from
 2006 rather than 1970, once in four requests on 2026-11-06. A history that starts later than one the server
