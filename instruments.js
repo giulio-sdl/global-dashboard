@@ -295,6 +295,16 @@ export const SECTIONS = [
               { symbol: '@LH.1', name: 'Lean hogs', unit: '¢/lb' },
             ],
           },
+          {
+            label: 'Fertilizer',
+            kind: 'quote',
+            items: [
+              // CME's granular urea FOB US Gulf (UFV): barges at New Orleans. It settles on the
+              // month's average of the ICIS and Profercy assessments, and the feed's name for it
+              // gives no contract month to show.
+              { symbol: '@UFV.1', name: 'Urea', note: 'US Gulf', unit: 'USD/short ton' },
+            ],
+          },
         ],
       },
     ],

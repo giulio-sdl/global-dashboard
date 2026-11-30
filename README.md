@@ -115,7 +115,9 @@ and every visitor's refreshes go to the data feeds through the one server.
 - **US bonds**: Treasury yields from 3 months to 30 years (in percent, with moves in basis points), Treasury
   futures, the MOVE volatility index, and the main bond indexes shown through the ETFs that track them, because
   the feed carries no bond index levels.
-- **Commodities**: front-month futures for energy, metals and agriculture.
+- **Commodities**: front-month futures for energy, metals and agriculture, and urea for fertilizer: CME's
+  granular urea FOB US Gulf, in dollars per short ton, which settles on the average of the month's price
+  assessments.
 - **Currencies**: USD, EUR, CHF, JPY, BRL and CNY. Spot pairs against the dollar, the euro and franc crosses
   the feed quotes directly, and a cross-rate grid for every other combination (derived from the USD pairs).
 - Each row has the 52-week range (hover for the low and high). An index has its range under its level, as its
@@ -125,8 +127,8 @@ and every visitor's refreshes go to the data feeds through the one server.
   tiles show it too, with the day this year or the year before that, where the tile is wide enough. The high
   is the highest price in the feed's whole weekly history, fetched once a day, or a higher one since: in the
   last year's daily bars or today's trading. That history reaches back to 1928 for the S&P 500 and to the
-  1970s for gold, silver and platinum, but only to 2005 for sugar, 2010 for Bitcoin and late 2025 for Sui;
-  for those the figure is the highest since. Yields and currencies have none.
+  1970s for gold, silver and platinum, but only to 2005 for sugar, 2010 for Bitcoin, mid-2019 for urea and
+  late 2025 for Sui; for those the figure is the highest since. Yields and currencies have none.
 - **Short term / Long term**: the switch at the top right sets which four changes every table and tile
   shows. Short term is 1 day, 5 days, 1 month and 3 months, and the tiles' trend lines cover 3 months; long
   term is 6 months, 1 year, 5 years and 10 years, with 10-year lines (or as much history as there is). Yields
