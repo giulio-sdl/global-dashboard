@@ -70,6 +70,7 @@ let PROXIED; // indexes whose move since the close is read from a future or ETF 
 let PROXY_SYMBOLS;
 let INDEX_ITEMS; // indexes whose constituents the detail panel shows
 let ROLLING; // rows priced round the clock (see "markets that never close")
+let WEEKDAYS_ONLY; // rows that never have a session of their own at a weekend (see "weekend bars")
 let ATH_SYMBOLS; // rows whose distance from their all-time high the page shows (see "all-time highs")
 
 function applyLayout() {
@@ -85,6 +86,9 @@ function applyLayout() {
   PROXY_SYMBOLS = [...new Set(PROXIED.map((p) => p.proxy))];
   INDEX_ITEMS = new Map(rows.filter((item) => item.holdings).map((item) => [item.symbol, item]));
   ROLLING = rows.filter((item) => item.rolling).map((item) => item.symbol);
+  // An equity index trades when its exchange does, which now and then is at a
+  // weekend (India's budget day and Diwali trading); round-the-clock rows trade every day.
+  WEEKDAYS_ONLY = new Set(rowsOf(sections.filter((s) => s.id !== 'equities')).filter((item) => !item.rolling).map((item) => item.symbol));
   layoutVersion = Math.max(Date.now(), (layoutVersion ?? 0) + 1);
 }
 applyLayout();
@@ -1029,6 +1033,33 @@ const dailyHistory = steady(() => HISTORY.day.get());
 
 const getProxyBars = cached(SPARK_TTL_MS, () => forEachSymbol((symbol) => loadBars(symbol, '10M', PROXY_DAYS_BACK), PROXY_SYMBOLS));
 
+// ---- weekend bars -------------------------------------------------------------
+
+// The feed dates a daily bar by the calendar day in New York. Currencies, the
+// dollar index, the CoinDesk 5 and urea trade again from Sunday evening, and
+// for them that evening comes as a bar of its own, dated Sunday (often just
+// Friday's close again). Counted as a session, it left the 5-day change a
+// session short (on a Monday, from the Tuesday before rather than the Monday),
+// and a month back could land on a Sunday evening instead of Friday's close.
+// That evening is the start of Monday's session, so a weekend bar is folded
+// into the next weekday's: its high and low count, its close gives way to that
+// day's. Until that bar comes, the session is still trading and the quote
+// covers it, so a weekend bar at the end is left out.
+function foldWeekends(bars) {
+  const folded = [];
+  let weekend = null; // the weekend's bars so far, as one
+  for (const bar of bars) {
+    const merged = weekend ? [bar[0], bar[1], Math.max(weekend[2], bar[2]), Math.min(weekend[3], bar[3])] : bar;
+    if (new Date(bar[0]).getUTCDay() % 6 === 0) {
+      weekend = merged;
+    } else {
+      folded.push(merged);
+      weekend = null;
+    }
+  }
+  return folded;
+}
+
 // ---- longer periods ---------------------------------------------------------
 
 // Three bar sizes cover every period: hourly for the five-day chart, daily up
@@ -1049,7 +1080,7 @@ for (const source of Object.values(HISTORY)) {
       const bars = await loadBars(CHART_SYMBOL.get(symbol), source.interval, source.daysBack);
       if (bars.length) {
         charted.set(symbol, Date.now());
-        return bars;
+        return source === HISTORY.day && WEEKDAYS_ONLY.has(symbol) ? foldWeekends(bars) : bars;
       }
       if (source === HISTORY.hour && !charted.has(symbol)) return null;
       throw new Error('no bars');
