@@ -7,5 +7,5 @@ scripts/*.plist
 settings.local.json
 # The rows and tiles changed from the page (see layout.js).
 layout.local.json
-# Company financials fetched from SEC EDGAR.
+# Company financials fetched from SEC EDGAR, and the all-time highs (see server.js).
 .cache/

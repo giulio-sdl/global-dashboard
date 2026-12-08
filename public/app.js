@@ -9,6 +9,11 @@ import { $, el, fmt, getJson, postJson, signed, store, timeLabel } from './util.
 const SPARK_REFRESH_MS = 180_000;
 const BASES_REFRESH_MS = 600_000;
 const BASES_RETRY_MS = 20_000;
+// Just after the server starts, the history some figures rest on (From ATH,
+// some 52-week ranges) is still loading, and the quotes say so. Until it is
+// in, the page asks again as soon as the server's quotes are renewed (they
+// are kept for 10 s) rather than at the chosen interval.
+const QUOTES_RETRY_MS = 10_000;
 const HISTORY_MISSING = 'The price history is not loading right now, so trend lines, charts and the changes beyond one day are missing for most rows. Prices are live. This keeps retrying on its own and fills in when the history returns.';
 const TILE_SPARK = { w: 200, h: 40, pad: 4 };
 const FLASH_MS = 700;
@@ -21,7 +26,7 @@ const REV_FULL = { '1d': 2, '6m': 25 };
 // `sparksFor`, the line period of the view they were loaded for. `bases` are
 // the closing levels every period is measured from.
 // `editing` is whether the rows can be added, removed and pinned as tiles.
-const state = { config: null, quotes: {}, sparks: {}, sparksFor: null, bases: {}, basesIncomplete: false, backup: {}, mode: 'short', lineRequest: 0, fetchedAt: null, intervalMs: 30_000, timer: null, editing: false };
+const state = { config: null, quotes: {}, quotesIncomplete: false, sparks: {}, sparksFor: null, bases: {}, basesIncomplete: false, backup: {}, mode: 'short', lineRequest: 0, fetchedAt: null, intervalMs: 30_000, timer: null, editing: false };
 
 function duration(minutes) {
   const m = Math.max(0, Math.round(minutes));
@@ -700,6 +705,7 @@ async function refreshQuotes() {
     if (data.layout && data.layout !== state.config.version) reloadLayout();
     // A symbol missing from this refresh keeps its last known quote.
     state.quotes = { ...state.quotes, ...data.quotes };
+    state.quotesIncomplete = Boolean(data.incomplete);
     state.fetchedAt = data.fetchedAt;
     showBanner(data.error ? `Showing the last quotes received. The data provider is not responding (${data.error}).` : null);
     render();
@@ -796,7 +802,7 @@ function schedule() {
   state.timer = setTimeout(async () => {
     if (!document.hidden) await refreshQuotes();
     schedule();
-  }, state.intervalMs);
+  }, state.quotesIncomplete ? Math.min(QUOTES_RETRY_MS, state.intervalMs) : state.intervalMs);
 }
 
 // ---- controls ---------------------------------------------------------------
