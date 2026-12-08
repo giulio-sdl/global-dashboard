@@ -128,7 +128,11 @@ and every visitor's refreshes go to the data feeds through the one server.
   is the highest price in the feed's whole weekly history, fetched once a day, or a higher one since: in the
   last year's daily bars or today's trading. That history reaches back to 1928 for the S&P 500 and to the
   1970s for gold, silver and platinum, but only to 2005 for sugar, 2010 for Bitcoin, mid-2019 for urea and
-  late 2025 for Sui; for those the figure is the highest since. Yields and currencies have none.
+  late 2025 for Sui; for those the figure is the highest since. Yields and currencies have none. Those
+  histories take up to half a minute to load, so the highs are also kept in `.cache/all-time-highs.json`.
+  After a restart the column fills in within about 15 seconds, once the daily bars are in, and a copy a day
+  old is fetched afresh in the background. Only the very first start, before that file exists, waits for
+  the whole load.
 - **Short term / Long term**: the switch at the top right sets which four changes every table and tile
   shows. Short term is 1 day, 5 days, 1 month and 3 months, and the tiles' trend lines cover 3 months; long
   term is 6 months, 1 year, 5 years and 10 years, with 10-year lines (or as much history as there is). Yields
@@ -209,8 +213,9 @@ The preferred order is Yahoo Finance, then CNBC, FRED and SEC EDGAR. In practice
 
 Quotes and intraday bars come from CNBC's public quote feed, proxied and cached by [server.js](server.js)
 (quotes 10 s, intraday charts 3 min, longer history 10 min to 6 h, the whole history behind the all-time
-highs a day). It needs no API key. US cash indexes (except the Russell 2000, about 15 minutes late), ETFs and
-currencies are real-time; other indexes, futures and commodities are delayed by roughly 10–20 minutes.
+highs a day, with the highs kept on disk across restarts). It needs no API key. US cash indexes (except the
+Russell 2000, about 15 minutes late), ETFs and currencies are real-time; other indexes, futures and
+commodities are delayed by roughly 10–20 minutes.
 
 The Mac's own resolver sometimes says one of CNBC's hosts does not exist, for a minute or so at a time, while
 the DNS server answers for it as usual; on 2026-10-23 that took out the search box's lookup
@@ -382,8 +387,8 @@ change starts a session late.
 The weekly history behind the all-time highs sometimes comes back shorter for the same row: platinum's from
 2006 rather than 1970, once in four requests on 2026-11-06. A history that starts later than one the server
 has already had for that row counts as a failed request, so the row keeps its high and is asked again after
-20 seconds. Just after a restart there is nothing to compare with, so a short first answer would stand until
-the next day's load; that only matters where the high is in the missing years.
+20 seconds. Where each history starts is kept with the highs in `.cache/all-time-highs.json`, so this holds
+across restarts; only the very first load, before that file exists, has nothing to compare with.
 
 Not available from this feed: CSI 300 and BSE Sensex, non-US index
 futures other than Nikkei, the 52-week low for several commodity contracts, and direct quotes for the

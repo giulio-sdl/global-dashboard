@@ -3,7 +3,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgar, trailingEarnings } from './edgar.js';
@@ -173,10 +173,15 @@ const RETRY_INCOMPLETE_MS = 20_000;
 // endlessly. An outage is the exception: when everything is missing the
 // source is down, it comes back all at once, and it is asked every time.
 // Everything is loaded afresh once the cache time is up, as usual.
-function cached(ttlMs, load, patienceMs = 2_500) {
-  let value = null;
-  let at = 0; // when everything was last loaded
-  let retryAt = Infinity; // when an incomplete value is next topped up
+//
+// A source that is slow to load and seldom changes can also be kept on disk,
+// so that a restart does not begin from nothing: `initial` is the copy kept
+// there, as `{ value, at }` (fresh or not, and topped up at the first call if
+// it is incomplete), and `onKeep` is handed every value kept from then on.
+function cached(ttlMs, load, { patienceMs = 2_500, initial = null, onKeep = null } = {}) {
+  let value = initial?.value ?? null;
+  let at = initial?.at ?? 0; // when everything was last loaded
+  let retryAt = value?.[INCOMPLETE] ? 0 : Infinity; // when an incomplete value is next topped up
   let stuck = 0; // top-ups in a row that the same symbols failed in
   let pending = null;
   const keep = (loaded, everything) => {
@@ -188,6 +193,7 @@ function cached(ttlMs, load, patienceMs = 2_500) {
     const same = failed && before && failed.length === before.length && failed.every((symbol) => before.includes(symbol));
     stuck = same && !failed.outage ? stuck + 1 : 0;
     retryAt = failed ? Date.now() + RETRY_INCOMPLETE_MS * 2 ** Math.min(stuck, 10) : Infinity;
+    onKeep?.(value, at);
   };
   const get = async () => {
     const stale = !value || Date.now() - at >= ttlMs;
@@ -422,6 +428,8 @@ function steady(get) {
   };
 }
 
+const AWAITING_HISTORY = Symbol('awaiting history');
+
 async function loadQuotes() {
   const fresh = await fetchQuotes([...new Set([...SYMBOLS, ...PROXY_SYMBOLS])]);
   if (!Object.keys(fresh).length) throw new Error('quote feed returned no data');
@@ -447,12 +455,13 @@ async function loadQuotes() {
       Object.assign(q, yearRange(q, history[symbol]));
     }
   }
-  // The all-time highs take a while to load after start-up too; the rows show
-  // theirs from the first refresh after they arrive.
+  // A row's all-time high is the one found in its long history, which may
+  // have been looked up days ago (see "all-time highs"), or a higher one in
+  // the daily bars since. So a row shows its high once it has those bars.
   const highs = await allTimeHighs();
   for (const symbol of highs ? ATH_SYMBOLS : []) {
     const q = quotes[symbol];
-    if (q) Object.assign(q, allTimeHigh(q, highs[symbol], history?.[symbol]));
+    if (q && history?.[symbol]) Object.assign(q, allTimeHigh(q, highs[symbol], history[symbol]));
   }
   // For an index whose exchange has closed, the move since then: since the
   // close of the session its quote belongs to. Ahead of the open the feed
@@ -462,6 +471,10 @@ async function loadQuotes() {
     const q = quotes[symbol];
     if (q) q.after = sinceClose({ ...q, date: q.date && sessionOf(q, history?.[symbol]).date }, MARKETS[market], quotes[proxy], proxyBars[proxy]);
   }
+  // Until the daily bars and the all-time highs first arrive, the figures
+  // that rest on them are missing. The quotes say so, and the page asks
+  // again sooner than it usually would.
+  if (!history || !highs) Object.defineProperty(quotes, AWAITING_HISTORY, { value: true });
   return quotes;
 }
 
@@ -1369,15 +1382,24 @@ async function earningsOf(symbol, quote, filings, eps) {
 // changes only when a record is set, which the last year's daily bars and
 // today's trading cover at every refresh (see allTimeHigh), so it is fetched
 // once a day.
+//
+// Between them those histories come to some 13 MB, which took 13 to 28
+// seconds to load on 2026-12-08, longer when the feed is busy. So the highs
+// found in them are kept in a file as well: a restart begins from that copy,
+// whatever its age, and each row shows its high as soon as its daily bars are
+// in, a few seconds after the start. A copy a day old is fetched afresh in
+// the background.
 const ATH_TTL_MS = 24 * 3600_000;
 const ATH_CONCURRENCY = 4; // the longest histories run to several thousand bars
 const ATH_FROM = Date.UTC(1900, 0, 1); // earlier than any history the feed has
+const ATH_FILE = path.join(ROOT, '.cache', 'all-time-highs.json');
 
 // The feed now and then answers with a shorter history for the same row: on
 // 2026-11-06 platinum came back from 2006 rather than 1970, once in four
 // requests. A history that starts later than one already had for the row is
 // taken as cut short, so the request counts as failed: the row keeps its
-// figures and is asked again shortly (see cached).
+// figures and is asked again shortly (see cached). Where each history starts
+// is kept in the file too, so this holds across restarts.
 const historyStart = new Map();
 
 async function loadAllTimeHigh(symbol) {
@@ -1392,10 +1414,42 @@ async function loadAllTimeHigh(symbol) {
   // not load, that Sunday stands for the day.
   const days = await loadBarsBetween(chart, '1D', top[0], top[0] + 7 * DAY_MS).catch(() => []);
   const day = days.length ? days.reduce((best, bar) => (bar[2] > best[2] ? bar : best)) : top;
-  return { high: top[2], time: day[0], since: weeks[0][0] };
+  return { chart, high: top[2], time: day[0], since: weeks[0][0] };
 }
 
-const getAllTimeHighs = cached(ATH_TTL_MS, (known) => forEachSymbol(loadAllTimeHigh, ATH_SYMBOLS, ATH_CONCURRENCY, known));
+// The highs kept in the file. One found in a history other than the row's
+// (its chart symbol has been changed since) is left out, and so is a copy
+// older than the daily bars reach: a record set since it was made could go
+// unseen. Rows it lacks are fetched at once.
+async function storedHighs() {
+  const stored = await readFile(ATH_FILE, 'utf8').then(JSON.parse).catch(() => null);
+  const age = Date.now() - stored?.at;
+  if (!(age >= 0 && age < HISTORY.day.daysBack * DAY_MS)) return null;
+  const highs = {};
+  for (const [symbol, high] of Object.entries(stored.highs ?? {})) {
+    if (high?.chart !== CHART_SYMBOL.get(symbol)) continue;
+    highs[symbol] = high;
+    historyStart.set(symbol, high.since);
+  }
+  const missing = ATH_SYMBOLS.filter((symbol) => !(symbol in highs));
+  if (missing.length === ATH_SYMBOLS.length) return null;
+  return { value: missing.length ? markIncomplete(highs, missing) : highs, at: stored.at };
+}
+
+// One write at a time, so that two can never interleave in the file.
+let storing = Promise.resolve();
+function storeHighs(highs, at) {
+  storing = storing
+    .then(() => mkdir(path.dirname(ATH_FILE), { recursive: true }))
+    .then(() => writeFile(ATH_FILE, JSON.stringify({ at, highs })))
+    .catch((err) => console.error(`The all-time highs were not saved: ${err.message}`));
+}
+
+const getAllTimeHighs = cached(ATH_TTL_MS, (known) => forEachSymbol(loadAllTimeHigh, ATH_SYMBOLS, ATH_CONCURRENCY, known), {
+  initial: await storedHighs(),
+  onKeep: storeHighs,
+  patienceMs: 0, // a refresh takes a while; until it is in, the highs it replaces stand
+});
 const allTimeHighs = steady(getAllTimeHighs);
 
 // A row's all-time high as of now: the one in its long history, or a higher
@@ -1728,7 +1782,12 @@ http
     if (pathname === '/api/config') return sendJson(res, 200, configFor(req));
     // Each refresh says which layout it belongs to, so a page open while the
     // layout was changed elsewhere (the Mac app and a browser) catches up.
-    if (pathname === '/api/quotes') return sendData(res, 'quotes', async () => ({ ...(await getQuotes()), layout: layoutVersion }));
+    if (pathname === '/api/quotes') {
+      return sendData(res, 'quotes', async () => {
+        const quotes = await getQuotes();
+        return { ...quotes, incomplete: Boolean(quotes.value[AWAITING_HISTORY]), layout: layoutVersion };
+      });
+    }
     if (pathname.startsWith('/api/layout/') && Object.hasOwn(EDITS, pathname.slice(12))) return edit(req, res, EDITS[pathname.slice(12)]);
     if (pathname === '/api/index') return sendData(res, 'detail', () => getIndexDetail(searchParams.get('symbol'), searchParams.get('range')));
     if (pathname === '/api/company') return sendData(res, 'company', () => getCompany(searchParams.get('index'), searchParams.get('symbol')));
