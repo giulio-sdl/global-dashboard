@@ -102,7 +102,31 @@ const PROXY_DAYS_BACK = 7; // far enough to reach the last close across a long w
 // is made again with the host's address asked of the DNS server directly.
 const UNRESOLVED = new Set(['ENOTFOUND', 'EAI_AGAIN']);
 
+// The feed's CDN turns the server away now and then ("Access Denied", 403,
+// to every request: quotes, bars and lookups alike), most likely for asking
+// too much too quickly. On 2026-12-15 it began with a few symbols (RSP, SPY)
+// and within the hour refused everything. Asking again at once, as every page
+// refresh and every retry would, only keeps the block in place, so a host that
+// answers 403 is left alone for a few minutes; meanwhile the last figures are
+// shown, with the refusal as their error.
+const REFUSED_PAUSE_MS = 5 * 60_000;
+const refusedUntil = new Map(); // host → when it is next asked
+
+function refused(hostname, status) {
+  if (status === 403) {
+    if (!(refusedUntil.get(hostname) > Date.now())) console.log(`${new Date().toISOString()} ${hostname} refused a request (403); pausing it for ${REFUSED_PAUSE_MS / 60_000} minutes`);
+    refusedUntil.set(hostname, Date.now() + REFUSED_PAUSE_MS);
+  }
+  return new Error(`${hostname} responded ${status}`);
+}
+
 async function fetchJson(url, timeoutMs = 12_000) {
+  const { hostname } = new URL(url);
+  const until = refusedUntil.get(hostname);
+  if (until > Date.now()) {
+    const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    throw new Error(`${hostname} is refusing requests (403); asking again at ${at}`);
+  }
   const headers = { 'User-Agent': USER_AGENT, Accept: 'application/json' };
   let res;
   try {
@@ -111,7 +135,7 @@ async function fetchJson(url, timeoutMs = 12_000) {
     if (!UNRESOLVED.has(err.cause?.code)) throw err;
     return getJsonResolvedDirectly(url, headers, timeoutMs);
   }
-  if (!res.ok) throw new Error(`${new URL(url).hostname} responded ${res.status}`);
+  if (!res.ok) throw refused(hostname, res.status);
   return res.json();
 }
 
@@ -129,7 +153,7 @@ function getJsonResolvedDirectly(url, headers, timeoutMs) {
     const req = https.get(url, { headers, lookup: resolveDirectly, signal: AbortSignal.timeout(timeoutMs) }, (res) => {
       if (res.statusCode < 200 || res.statusCode > 299) {
         res.resume();
-        reject(new Error(`${new URL(url).hostname} responded ${res.statusCode}`));
+        reject(refused(new URL(url).hostname, res.statusCode));
         return;
       }
       const chunks = [];
