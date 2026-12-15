@@ -2,10 +2,14 @@
 // directly, so they are read from the daily holdings file of an iShares ETF
 // that tracks the index (fund weights match index weights to within cash drag).
 
-// Each fund's daily holdings file, by the iShares site that lists the fund:
-// the Swiss site has the European (UCITS) funds, the US site the American ones.
+// Each fund's daily holdings, by the iShares site that lists the fund: the
+// Swiss site has the European (UCITS) funds, the US site the American ones.
+// The US site serves a CSV file. The Swiss site, rebuilt in December 2026,
+// serves none any more (its own "Download Holdings" link answers "Unknown
+// site: ch"); its fund pages read the holdings from BlackRock's product-data
+// API as JSON instead, one array per column.
 const HOLDINGS_URL = {
-  ch: (fundId) => `https://www.ishares.com/ch/individual/en/products/${fundId}/fund/1495092304805.ajax?fileType=csv&fileName=holdings&dataType=fund`,
+  ch: (fundId) => `https://www.ishares.com/varnish-api/uk-retail01-product-data/product-data/api/v2/get-product-data?appSubType=ISHARES&appType=PRODUCT_PAGE&component=holdings.all&locale=en_CH&portfolioId=${fundId}&targetSite=ishares-ch&userType=individual&excludeContent=true`,
   us: (fundId) => `https://www.ishares.com/us/products/${fundId}/fund/latest-holdings.csv`,
 };
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
@@ -50,9 +54,8 @@ const COUNTRY_SUFFIX = { Netherlands: '-NL', Germany: '-DE', France: '-FR', Ital
 const NO_EXCHANGE = /^NO MARKET|^Non-Nms Quotation/i;
 const LEFTOVER = /\b(CVR|WARRANTS?|RIGHTS?)$/i;
 
-// A number as the files write it: 1,234.56 in the US ones, 1’234.56 in the
-// Swiss. An empty cell is no number, not 0.
-const number = (text) => (text ? Number(text.replace(/[,’]/g, '')) : NaN);
+// A number as the US files write it: 1,234.56. An empty cell is no number, not 0.
+const number = (text) => (text ? Number(text.replace(/,/g, '')) : NaN);
 
 function parseCsv(text) {
   const rows = [];
@@ -92,48 +95,79 @@ function quoteSymbols({ ticker, exchange, currency, location }) {
 
 const titleCase = (text) => text.toLowerCase().replace(/(^|[\s\-.&/(])([a-z])/g, (_, lead, letter) => lead + letter.toUpperCase());
 
-export async function loadHoldings({ fund, site = 'ch' }) {
-  const res = await fetch(HOLDINGS_URL[site](fund), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`holdings file responded ${res.status}`);
+// The Swiss site's holdings, as the same rows the US file gives. Its weights
+// come to five decimals, so even the smallest member keeps its own.
+async function swissHoldings(res) {
+  const all = (await res.json())?.componentsByNameMap?.holdings?.containersByNameMap?.all?.dataPointsByNameMap;
+  if (!Array.isArray(all?.ticker?.value)) throw new Error('holdings data has an unexpected format');
+  const column = (name) => all[name]?.value ?? [];
+  const [ticker, name, sector, weight, exchange, currency, location, assetClass, price] = ['ticker', 'issueName', 'sectorName',
+    'holdingPercent', 'exchange', 'marketCurrencyCode', 'countryOfRisk', 'assetClass', 'unitPrice'].map(column);
+  const rows = ticker.map((_, i) => ({
+    ticker: ticker[i] ?? '', name: name[i] ?? '', sector: sector[i], weight: Number(weight[i]), exchange: exchange[i] ?? '',
+    currency: currency[i], location: location[i], assetClass: assetClass[i], price: price[i] == null ? NaN : Number(price[i]),
+  }));
+  // 20261214 → 14 Dec 2026, as the US file's date is shown.
+  const date = String(all.asOfDate?.value ?? '').match(/^(\d{4})(\d{2})(\d{2})$/);
+  const asOf = date ? `${Number(date[3])} ${MONTHS[date[2] - 1]} ${date[1]}` : null;
+  return { asOf, rows };
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// The US site's holdings file, a CSV with a few lines about the fund above the table.
+async function usHoldings(res) {
   const rows = parseCsv((await res.text()).replace(/^\uFEFF/, ''));
   const head = rows.findIndex((row) => row[0] === 'Ticker');
   if (head < 0) throw new Error('holdings file has an unexpected format');
   const col = Object.fromEntries(rows[head].map((name, i) => [name, i]));
   const listed = rows.slice(head + 1);
 
-  // The files give weights to two decimals, so a member under 0.005% of the
-  // fund reads 0.00 and would be left out: some 250 of the Russell 2000's. For
-  // the US file each weight is worked out again the way iShares works it out,
-  // as the holding's market value over that of everything the fund holds, cash
-  // included. (The Swiss files also list suspended shares and temporary lines
-  // at 0.00, so theirs are taken as written.)
+  // The file gives weights to two decimals, so a member under 0.005% of the
+  // fund reads 0.00 and would be left out: some 250 of the Russell 2000's. So
+  // each weight is worked out again the way iShares works it out, as the
+  // holding's market value over that of everything the fund holds, cash included.
   const value = (row) => number(row[col['Market Value']]);
-  const total = site === 'us' ? listed.map(value).filter(Number.isFinite).reduce((sum, v) => sum + v, 0) : 0;
+  const total = listed.map(value).filter(Number.isFinite).reduce((sum, v) => sum + v, 0);
   const weightOf = (row) => (total > 0 ? (value(row) / total) * 100 : number(row[col['Weight (%)']]));
-  const isMember = (row) => row[col['Asset Class']] === 'Equity' && row[col.Ticker].trim() !== '-'
-    && !NO_EXCHANGE.test(row[col.Exchange]) && number(row[col.Price]) !== 0 && !LEFTOVER.test(row[col.Name].trim());
 
-  const items = listed
+  // "Fund Holdings as of" reads Nov 23, 2026; it is shown as 23 Nov 2026.
+  const date = rows.find((row) => row[0] === 'Fund Holdings as of')?.[1] ?? '';
+  const asOf = date.replace(/^([A-Za-z]+) (\d{1,2}), (\d{4})$/, '$2 $1 $3') || null;
+  return {
+    asOf,
+    rows: listed.filter((row) => row.length > col.Ticker).map((row) => ({
+      ticker: row[col.Ticker], name: row[col.Name], sector: row[col.Sector], weight: weightOf(row), exchange: row[col.Exchange],
+      currency: row[col['Market Currency']], location: row[col.Location], assetClass: row[col['Asset Class']], price: number(row[col.Price]),
+    })),
+  };
+}
+
+export async function loadHoldings({ fund, site = 'ch' }) {
+  const res = await fetch(HOLDINGS_URL[site](fund), { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`holdings file responded ${res.status}`);
+  const { asOf, rows } = await (site === 'us' ? usHoldings : swissHoldings)(res);
+
+  // The Swiss funds also list suspended shares and temporary lines at 0.00,
+  // which the weight test below leaves out.
+  const isMember = (row) => row.assetClass === 'Equity' && row.ticker.trim() && row.ticker.trim() !== '-'
+    && !NO_EXCHANGE.test(row.exchange) && row.price !== 0 && !LEFTOVER.test(row.name.trim());
+
+  const items = rows
     .filter(isMember)
     .map((row) => {
       const holding = {
-        ticker: row[col.Ticker].trim(),
-        name: titleCase(row[col.Name].trim()),
-        sector: row[col.Sector] || 'Other',
-        weight: weightOf(row),
-        exchange: row[col.Exchange],
-        currency: row[col['Market Currency']],
-        location: row[col.Location],
+        ticker: row.ticker.trim(),
+        name: titleCase(row.name.trim()),
+        sector: row.sector || 'Other',
+        weight: row.weight,
+        exchange: row.exchange,
+        currency: row.currency,
+        location: row.location,
       };
       return { ...holding, symbols: quoteSymbols(holding) };
     })
     .filter((holding) => holding.weight > 0)
     .sort((a, b) => b.weight - a.weight);
   if (!items.length) throw new Error('holdings file lists no equities');
-
-  // "Fund Holdings as of" reads 20/Nov/2026 in the Swiss files and Nov 23, 2026
-  // in the US ones; both are shown as 23 Nov 2026.
-  const date = rows.find((row) => row[0] === 'Fund Holdings as of')?.[1] ?? '';
-  const asOf = date.replace(/^([A-Za-z]+) (\d{1,2}), (\d{4})$/, '$2 $1 $3').replaceAll('/', ' ') || null;
   return { asOf, items };
 }

@@ -207,7 +207,7 @@ The preferred order is Yahoo Finance, then CNBC, FRED and SEC EDGAR. In practice
 | CNBC quote feed | Every live price, every chart and every change over a period; each company's key figures, market cap and forward P/E; the search box's matches | The working first source. No key needed. |
 | FRED | Treasury yield history, when CNBC has none | Official daily yields from the St. Louis Fed. See [fred.js](fred.js). |
 | SEC EDGAR | Company financial statements, and the figures behind the valuation measures; US companies' names for the search box | As filed by the company. See [edgar.js](edgar.js). |
-| iShares | Index constituents and weights; their names for the search box | Daily holdings files. See [holdings.js](holdings.js). |
+| iShares | Index constituents and weights; their names for the search box | Daily fund holdings. See [holdings.js](holdings.js). |
 
 ### CNBC
 
@@ -330,8 +330,10 @@ day with the figures to that day.
 ### iShares
 
 Index weights are not published by any free quote feed, so [holdings.js](holdings.js) reads them from the daily
-holdings file of an iShares ETF tracking each index (ishares.com/ch), cached for 12 hours, and prices the
-constituents through the CNBC feed. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
+holdings of an iShares ETF tracking each index (ishares.com/ch), cached for 12 hours, and prices the
+constituents through the CNBC feed. Since the Swiss site was rebuilt in December 2026 it offers no holdings file
+(its own "Download Holdings" link answers "Unknown site: ch"), so the holdings are read as JSON from the
+BlackRock product-data API its fund pages use, which gives each weight to five decimals. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
 product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen Component,
 Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are
 not quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
@@ -343,9 +345,8 @@ collateral, not the index's members. Its file is read differently in two ways:
 - **Weights from market values.** The files round weights to two decimals, so some 250 of the index's 1,950
   members read 0.00%. Each weight is worked out instead the way iShares works it out, from the market values the
   US file lists: the holding's value over that of everything the fund holds. The panel shows a third decimal
-  where two would read 0.00, and "<0.001%" below that. The Swiss files round the same way, which leaves out the
-  SPI's 31 smallest members (of 202), but they also list suspended shares and temporary lines at 0.00%, so their
-  weights are taken as written.
+  where two would read 0.00, and "<0.001%" below that. The Swiss site's data gives five decimals, so its
+  weights are taken as written (it also lists suspended shares and temporary lines at 0.00%, which are left out).
 - **Leftovers left out.** The file also lists some twenty lines the fund still holds after buyouts and spin-offs:
   rights to a later payment (CVRs), warrants, escrow and unlisted shares, and shares of companies since wound up.
   They have no ticker, trade on no exchange or only over the counter, are priced at 0.00, or say what they are at
