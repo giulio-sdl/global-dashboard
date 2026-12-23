@@ -5,11 +5,16 @@
 const row = (symbol, name, note, unit) => ({ symbol, name, note, unit });
 
 export const CATALOG = {
-  'equities/Americas and Europe/United States': [
+  'equities/World, Americas and Europe/World': [
+    row('.W1DOW', 'Dow Jones Global'),
+    row('.OOI', 'S&P Global 100', 'Large multinationals'),
+    row('.MSPF', 'MSCI Asia Pacific', 'Excluding Japan'),
+  ],
+  'equities/World, Americas and Europe/United States': [
     row('.NYA', 'NYSE Composite'),
     row('.VIX', 'VIX', 'S&P 500 volatility'),
   ],
-  'equities/Americas and Europe/Europe': [
+  'equities/World, Americas and Europe/Europe': [
     row('.FCHI', 'CAC 40', 'France'),
     row('.FTMIB', 'FTSE MIB', 'Italy'),
     row('.IBEX', 'IBEX 35', 'Spain'),
@@ -17,9 +22,9 @@ export const CATALOG = {
     row('.BFX', 'BEL 20', 'Belgium'),
     row('.OMXS30', 'OMX Stockholm 30', 'Sweden'),
   ],
-  'equities/Americas and Europe/Switzerland': [row('.SLI', 'SLI', 'Swiss Leader Index')],
-  'equities/Americas and Europe/United Kingdom': [row('.FTAS', 'FTSE All-Share')],
-  'equities/Americas and Europe/Other markets': [
+  'equities/World, Americas and Europe/Switzerland': [row('.SLI', 'SLI', 'Swiss Leader Index')],
+  'equities/World, Americas and Europe/United Kingdom': [row('.FTAS', 'FTSE All-Share')],
+  'equities/World, Americas and Europe/Other markets': [
     row('.GSPTSE', 'S&P/TSX', 'Canada'),
     row('.BVSP', 'Bovespa', 'Brazil'),
     row('.MXX', 'S&P/BMV IPC', 'Mexico'),

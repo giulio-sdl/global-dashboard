@@ -41,7 +41,10 @@ and every visitor's refreshes go to the data feeds through the one server.
   change, how far below the all-time high (see "From ATH"), trend and exchange status. The list is `OVERVIEW` in [instruments.js](instruments.js), and can be
   changed from the page (see "Changing the instruments").
 - A bar that stays in view while scrolling, with links to each section and the period selector.
-- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two to four per country, each country with its
+- **World indexes**: MSCI ACWI (developed and emerging markets), MSCI World (developed only) and MSCI EM (emerging
+  only), in US dollars. They are priced while any of their exchanges trades, so they have no exchange status and no
+  "Since close" figure.
+- **Main indexes** in two cards (World, Americas and Europe; Asia, including South Korea), two to four per country, each country with its
   exchange status (open, lunch break, pre-market, after-hours, closed, holiday) and a countdown to the next
   open or close.
 - **Since close**: cash indexes do not trade outside their session, so while an exchange is shut each index
@@ -52,7 +55,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   US dollars, so their figure includes currency moves.
 - **Detail panel**: click any row or tile to open a panel with its key figures and a larger chart with its
   own period buttons, from one day to ten years. Beside the chart's caption is the change over the period
-  selected. For 12 of the 20 indexes it also shows the
+  selected. For 12 of the 23 indexes it also shows the
   constituents over the period selected there: which ones lifted or dragged the index most, the same by sector,
   and a sortable table of every constituent with its weight.
 - **Company panel**: click a company's name in an index's panel for its price chart (the same eight periods,
@@ -334,9 +337,11 @@ holdings of an iShares ETF tracking each index (ishares.com/ch), cached for 12 h
 constituents through the CNBC feed. Since the Swiss site was rebuilt in December 2026 it offers no holdings file
 (its own "Download Holdings" link answers "Unknown site: ch"), so the holdings are read as JSON from the
 BlackRock product-data API its fund pages use, which gives each weight to five decimals. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
-product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen Component,
-Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are
-not quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
+product id on that site. The three MSCI world indexes have none set: they have up to some 2,300 members, on
+many exchanges the symbol mapping does not cover. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai
+Composite, Shenzhen Component, Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents.
+Copenhagen, Vienna and Warsaw listings are not quoted by the feed, which leaves about 4% of the STOXX Europe
+600 by weight without a price.
 
 The Russell 2000's constituents come from ishares.com/us instead (`site: 'us'`), from the iShares Russell 2000
 ETF (IWM): the Swiss site's one Russell 2000 fund is a swap ETF, whose holdings file lists the shares it keeps as
