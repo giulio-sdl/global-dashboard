@@ -55,11 +55,13 @@ export const SECTIONS = [
         title: 'World, Americas and Europe',
         groups: [
           // Indexes across many countries: priced while any of their exchanges trades, so
-          // they have no exchange status and no close to measure a move from.
+          // they have no exchange status and no close to measure a move from. `world` has their
+          // members' moves counted in dollars, and split by country (see server.js). The funds
+          // are the US site's: the Swiss ones hold some countries through other ETFs.
           country('World', [], [
-            { symbol: '.MSWD', name: 'MSCI ACWI', note: 'Developed and emerging' },
-            { symbol: '.MIWO00000PUS', name: 'MSCI World', note: 'Developed markets' },
-            { symbol: '.MSEM', name: 'MSCI EM', note: 'Emerging markets' },
+            { symbol: '.MSWD', name: 'MSCI ACWI', note: 'Developed and emerging', world: true, holdings: { fund: 239600, site: 'us', etf: 'iShares MSCI ACWI ETF' } },
+            { symbol: '.MIWO00000PUS', name: 'MSCI World', note: 'Developed markets', world: true, holdings: { fund: 239696, site: 'us', etf: 'iShares MSCI World ETF' } },
+            { symbol: '.MSEM', name: 'MSCI EM', note: 'Emerging markets', world: true, holdings: { fund: 239637, site: 'us', etf: 'iShares MSCI Emerging Markets ETF' } },
           ]),
           country('United States', ['us'], [
             { symbol: '.SPX', name: 'S&P 500', holdings: { fund: 253743, etf: 'iShares Core S&P 500 UCITS ETF' }, proxy: future('@SP.1', 'S&P 500 futures') },

@@ -40,6 +40,27 @@ const EXCHANGE_SUFFIX = {
   'Warsaw Stock Exchange/Equities/Main Market': '-PL',
   'Athens Exchange S.A. Cash Market': '-GR',
   'Tokyo Stock Exchange': '.T-JP',
+  // Outside Europe, the US and Japan: the world indexes' members. The feed was found to
+  // price none of the shares tried in Korea, Saudi Arabia, South Africa, Mexico, the Gulf,
+  // Indonesia, Turkey, Hungary, Czechia or Colombia, nor on Taiwan's second board, so
+  // those exchanges are left out and their members show without a price.
+  'Taiwan Stock Exchange': '-TW',
+  'Hong Kong Exchanges And Clearing Ltd': '-HK',
+  'National Stock Exchange Of India': '-IN',
+  'Bse Ltd': '-IN',
+  'Shanghai Stock Exchange': '-CN',
+  'Shenzhen Stock Exchange': '-CN',
+  'Toronto Stock Exchange': '-CA',
+  'Asx - All Markets': '-AU',
+  'New Zealand Exchange Ltd': '-NZ',
+  'Singapore Exchange': '-SG',
+  'Tel Aviv Stock Exchange': '-IL',
+  XBSP: '-BR',
+  'Santiago Stock Exchange': '-CL',
+  'Stock Exchange Of Thailand': '-TH',
+  'Bursa Malaysia': '-MY',
+  'Philippine Stock Exchange Inc.': '-PH',
+  'Egyptian Exchange': '-EG',
 };
 // Used when the file leaves the exchange blank (mostly London investment trusts).
 const CURRENCY_SUFFIX = { USD: '', GBP: '-GB', CHF: '-CH', SEK: '-SE', NOK: '-NO', DKK: '-DK', PLN: '-PL', JPY: '.T-JP' };
