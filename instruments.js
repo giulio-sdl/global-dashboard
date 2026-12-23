@@ -26,7 +26,7 @@ export const MARKETS = {
 // yields or currencies.
 // A group with `markets` is a country: it gets its own heading and exchange
 // status, and its last column shows the move since the close while the
-// exchange is shut. Per index:
+// exchange is shut. An empty `markets` gives the heading alone (World). Per index:
 //   holdings  the constituents shown in its detail panel: `fund` is the product
 //             id of an iShares ETF tracking the index on ishares.com/ch (or on
 //             ishares.com/us, with `site: 'us'`), whose daily holdings file
@@ -52,8 +52,17 @@ export const SECTIONS = [
     ath: true,
     cards: [
       {
-        title: 'Americas and Europe',
+        title: 'World, Americas and Europe',
         groups: [
+          // Indexes across many countries: priced while any of their exchanges trades, so
+          // they have no exchange status and no close to measure a move from. `world` has their
+          // members' moves counted in dollars, and split by country (see server.js). The funds
+          // are the US site's: the Swiss ones hold some countries through other ETFs.
+          country('World', [], [
+            { symbol: '.MSWD', name: 'MSCI ACWI', note: 'Developed and emerging', world: true, holdings: { fund: 239600, site: 'us', etf: 'iShares MSCI ACWI ETF' } },
+            { symbol: '.MIWO00000PUS', name: 'MSCI World', note: 'Developed markets', world: true, holdings: { fund: 239696, site: 'us', etf: 'iShares MSCI World ETF' } },
+            { symbol: '.MSEM', name: 'MSCI EM', note: 'Emerging markets', world: true, holdings: { fund: 239637, site: 'us', etf: 'iShares MSCI Emerging Markets ETF' } },
+          ]),
           country('United States', ['us'], [
             { symbol: '.SPX', name: 'S&P 500', holdings: { fund: 253743, etf: 'iShares Core S&P 500 UCITS ETF' }, proxy: future('@SP.1', 'S&P 500 futures') },
             { symbol: '.DJI', name: 'Dow Jones', note: 'Industrial Average', holdings: { fund: 253713, etf: 'iShares Dow Jones Industrial Average UCITS ETF' }, proxy: future('@DJ.1', 'Dow futures') },

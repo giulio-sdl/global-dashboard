@@ -47,6 +47,15 @@ const HOLDINGS_TTL_MS = 12 * 3600_000;
 const REFERENCE_TTL_MS = 30 * 60_000;
 const FRED_TTL_MS = 6 * 3600_000; // FRED adds one figure a day
 const BACKUP_AFTER_MS = 12 * 3600_000;
+// A world index has up to 2,100 members. Asking for them all is what the feed's
+// CDN takes for too much: on 2026-12-23, 600 earlier closes at once and then
+// the quotes of all three indexes brought on a refusal of everything (see
+// `refused`). So only the heaviest are priced, fewer still over longer
+// periods, a few at a time, and less often than other indexes' members.
+const WORLD_QUOTED = 500;
+const WORLD_REFERENCES = 150;
+const WORLD_REFERENCE_CONCURRENCY = 4;
+const WORLD_TTL_MS = 5 * 60_000;
 const REFERENCE_CONCURRENCY = 16; // several hundred small requests per index and period, two thousand for the Russell 2000
 const SPARK_TTL_MS = 180_000;
 const SPARK_CONCURRENCY = 8;
@@ -517,21 +526,34 @@ function keyed(ttlMs, load) {
 
 const holdingsOf = keyed(HOLDINGS_TTL_MS, (item) => loadHoldings(item.holdings));
 
+// A world index is worked out in dollars while its members trade in some thirty
+// currencies, so what a member did to it is its own move and its currency's
+// together. The pair that prices a currency (GBP=, JPY=), null for the dollar.
+const pairOf = (currency) => (!currency || currency === 'USD' ? null : `${currency === 'GBp' ? 'GBP' : currency}=`);
+const PER_UNIT = /^(EUR|GBP|AUD|NZD)=$/; // dollars per unit; the others are units per dollar
+const inDollarTerms = (pair, growth) => (PER_UNIT.test(pair) ? growth : 1 / growth);
+
 // An index's holdings, each with the symbol it is quoted under and its live quote.
-const pricedOf = keyed(CONSTITUENT_TTL_MS, async (item) => {
+const priceMembers = async (item) => {
   const { value: holdings } = await holdingsOf(item.symbol, item);
-  const quotes = await fetchQuotes(holdings.items.flatMap((h) => h.symbols), true);
+  const wanted = item.world ? holdings.items.filter((h) => h.symbols.length).slice(0, WORLD_QUOTED) : holdings.items; // heaviest first
+  const quotes = await fetchQuotes(wanted.flatMap((h) => h.symbols), true);
   // The feed occasionally drops a symbol from a batch; ask once more for the gaps.
-  const missed = holdings.items.filter((h) => !h.symbols.some((s) => quotes[s])).flatMap((h) => h.symbols);
+  const missed = wanted.filter((h) => !h.symbols.some((s) => quotes[s])).flatMap((h) => h.symbols);
   if (missed.length) Object.assign(quotes, await fetchQuotes(missed, true).catch(() => ({})));
+  const pairs = item.world ? [...new Set(Object.values(quotes).map((q) => pairOf(q.currency)).filter(Boolean))] : [];
   return {
     asOf: holdings.asOf,
+    rates: pairs.length ? await fetchQuotes(pairs) : {},
     rows: holdings.items.map((holding) => {
       const symbol = holding.symbols.find((s) => quotes[s]);
       return { holding, symbol, quote: quotes[symbol] ?? null };
     }),
   };
-});
+};
+const membersOf = keyed(CONSTITUENT_TTL_MS, priceMembers);
+const worldMembersOf = keyed(WORLD_TTL_MS, priceMembers);
+const pricedOf = (symbol, item) => (item.world ? worldMembersOf : membersOf)(symbol, item);
 
 // Each constituent's close at the start of a period: its last close on or
 // before the day the index's own change is measured from, so that the two
@@ -545,6 +567,8 @@ const referencesOf = keyed(REFERENCE_TTL_MS, async (item, range, known) => {
     ? session.closed.at(-spec.sessions)?.[0] ?? Date.parse(session.date) - 7 * DAY_MS
     : Date.parse(monthsBefore(session.date, spec.months));
   const target = barDate([start]);
+  const quoted = priced.rows.filter((row) => row.quote);
+  const rows = item.world ? quoted.slice(0, WORLD_REFERENCES) : quoted; // heaviest first
   return forEachSymbol(async (symbol) => {
     // The feed repeats an empty answer to a request it has just been sent, so
     // the end of the window moves by up to a minute to make each one new.
@@ -553,7 +577,7 @@ const referencesOf = keyed(REFERENCE_TTL_MS, async (item, range, known) => {
     // yet; it cannot be told which, so it is asked for again a few times.
     if (!bars.length) throw new Error('no bars');
     return bars.filter((bar) => barDate(bar) <= target).at(-1)?.[1];
-  }, priced.rows.filter((row) => row.quote).map((row) => row.symbol), REFERENCE_CONCURRENCY, known);
+  }, [...Object.keys(priced.rates), ...rows.map((row) => row.symbol)], item.world ? WORLD_REFERENCE_CONCURRENCY : REFERENCE_CONCURRENCY, known);
 });
 
 // How many times over a share price can believably have multiplied in each
@@ -568,6 +592,20 @@ function plausibleChange(last, reference, period) {
   return growth == null || growth < 0.1 || growth > PLAUSIBLE_GROWTH[period] ? null : (growth - 1) * 100;
 }
 
+// What a member of a world index did to it over a period, in percent and in
+// dollars. The index's day runs from Asia's opening to New York's close, so a
+// share whose own exchange has not traded on that day yet still shows the
+// session before, which the index counted then: today it has not moved.
+function worldChange(quote, reference, references, rates, period, day) {
+  const own = references ? plausibleChange(quote.last, reference, period) : quote.date && quote.date < day ? 0 : quote.changePct;
+  const pair = pairOf(quote.currency);
+  if (own == null || !pair) return own;
+  const rate = rates[pair];
+  const before = references ? references[pair] : rate?.prevClose;
+  if (!rate?.last || !before) return null;
+  return ((1 + own / 100) * inDollarTerms(pair, rate.last / before) - 1) * 100;
+}
+
 // The constituents of an index with their weights and their change over a
 // period: one day from the quotes themselves, anything longer against the
 // reference closes above.
@@ -577,7 +615,15 @@ async function getIndexDetail(symbol, range) {
   const period = RANGES[range] ? range : '1d';
   const priced = await pricedOf(symbol, item);
   const references = period === '1d' ? null : (await referencesOf(`${symbol}|${period}`, item, period)).value;
+  const { rates } = priced.value;
+  const day = item.world ? sessionOf(lastQuotes[symbol], (await HISTORY.day.get().catch(() => null))?.value[symbol]).date : null;
+  const changeOf = (quote, reference) => {
+    if (!quote) return null;
+    if (item.world) return worldChange(quote, reference, references, rates, period, day);
+    return references ? plausibleChange(quote.last, reference, period) : quote.changePct;
+  };
   const detail = {
+    world: Boolean(item.world),
     etf: item.holdings.etf,
     asOf: priced.value.asOf,
     period,
@@ -590,14 +636,16 @@ async function getIndexDetail(symbol, range) {
         sector: holding.sector,
         weight: holding.weight,
         last: quote?.last ?? null,
-        changePct: !quote ? null : !references ? quote.changePct : plausibleChange(quote.last, reference, period),
+        changePct: changeOf(quote, reference),
+        country: item.world ? holding.location : undefined,
         dp: quote?.dp ?? 2,
         currency: quote?.currency ?? holding.currency,
       };
     }),
   };
   const result = (value) => ({ value, at: priced.at, error: priced.error, incomplete: Boolean(references?.[INCOMPLETE]) });
-  if (period !== '1d') return result(detail);
+  // Somewhere in the world a session is always the latest, so a world index never awaits its open.
+  if (period !== '1d' || item.world) return result(detail);
 
   // Before the open the feed has cleared every constituent's change. Serve
   // the last session seen instead, or say that there is nothing to show yet.

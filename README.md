@@ -41,7 +41,10 @@ and every visitor's refreshes go to the data feeds through the one server.
   change, how far below the all-time high (see "From ATH"), trend and exchange status. The list is `OVERVIEW` in [instruments.js](instruments.js), and can be
   changed from the page (see "Changing the instruments").
 - A bar that stays in view while scrolling, with links to each section and the period selector.
-- **Main indexes** in two cards (Americas and Europe; Asia, including South Korea), two to four per country, each country with its
+- **World indexes**: MSCI ACWI (developed and emerging markets), MSCI World (developed only) and MSCI EM (emerging
+  only), in US dollars. They are priced while any of their exchanges trades, so they have no exchange status and no
+  "Since close" figure. Their panels also split the move by country (see "World index constituents" below).
+- **Main indexes** in two cards (World, Americas and Europe; Asia, including South Korea), two to four per country, each country with its
   exchange status (open, lunch break, pre-market, after-hours, closed, holiday) and a countdown to the next
   open or close.
 - **Since close**: cash indexes do not trade outside their session, so while an exchange is shut each index
@@ -52,7 +55,7 @@ and every visitor's refreshes go to the data feeds through the one server.
   US dollars, so their figure includes currency moves.
 - **Detail panel**: click any row or tile to open a panel with its key figures and a larger chart with its
   own period buttons, from one day to ten years. Beside the chart's caption is the change over the period
-  selected. For 12 of the 20 indexes it also shows the
+  selected. For 15 of the 23 indexes it also shows the
   constituents over the period selected there: which ones lifted or dragged the index most, the same by sector,
   and a sortable table of every constituent with its weight.
 - **Company panel**: click a company's name in an index's panel for its price chart (the same eight periods,
@@ -334,9 +337,10 @@ holdings of an iShares ETF tracking each index (ishares.com/ch), cached for 12 h
 constituents through the CNBC feed. Since the Swiss site was rebuilt in December 2026 it offers no holdings file
 (its own "Download Holdings" link answers "Unknown site: ch"), so the holdings are read as JSON from the
 BlackRock product-data API its fund pages use, which gives each weight to five decimals. The `holdings.fund` value in [instruments.js](instruments.js) is the ETF's
-product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen Component,
-Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and Warsaw listings are
-not quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a price.
+product id on that site. There is no such fund for TOPIX, KOSPI, KOSDAQ, Shanghai Composite, Shenzhen
+Component, Hang Seng, Nifty 50 or Nifty Bank, so those open without constituents. Copenhagen, Vienna and
+Warsaw listings are not quoted by the feed, which leaves about 4% of the STOXX Europe 600 by weight without a
+price.
 
 The Russell 2000's constituents come from ishares.com/us instead (`site: 'us'`), from the iShares Russell 2000
 ETF (IWM): the Swiss site's one Russell 2000 fund is a swap ETF, whose holdings file lists the shares it keeps as
@@ -354,6 +358,20 @@ collateral, not the index's members. Its file is read differently in two ways:
 
 With that many members its panel takes a few seconds to open the first time, and about half a minute the first
 time a longer period is chosen (see "How constituent contributions are worked out").
+
+**World index constituents.** MSCI ACWI, World and EM read theirs from the US site too (ACWI, URTH and EEM), as
+the Swiss funds hold some countries through other ETFs. They are worked out differently from the rest:
+
+- **In dollars.** The indexes are in US dollars, so each member's change is its own move and its currency's together.
+- **By trading day.** Over one day, a share whose market has not traded on the index's current day counts as
+  unchanged: its last session was in the index's previous day.
+- **The largest only.** To keep within what the price feed allows, the 500 largest members are priced, every five
+  minutes, and the 150 largest over longer periods (`WORLD_QUOTED` and the lines below it in
+  [server.js](server.js)). On 2026-12-23, asking for 600 earlier closes at once and then every member's quote
+  was followed by the feed refusing everything (403).
+- **Gaps.** No prices were found on the feed for Korea, Saudi Arabia, South Africa, Mexico, the Gulf, Indonesia,
+  Turkey and a few smaller markets, about a third of MSCI EM by weight (Korea alone 19%). The country list says
+  "no prices" for them, and the foot of the panel gives the share of the index that is covered.
 
 Two quirks of the feed are handled in [server.js](server.js). Shortly before an exchange opens it clears the
 day's figures (change reads 0.00); until trading starts the dashboard shows the last session's change instead,

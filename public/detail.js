@@ -8,6 +8,7 @@ import { changeText, lineView, PERIOD_NAME, PERIOD_SHORT, PERIODS } from './peri
 import { $, el, fmt, fmtWeight, getJson, renderExtended, signed, timeLabel } from './util.js';
 
 const REFRESH_MS = 60_000;
+const COUNTRIES_SHOWN = 15; // of a world index, the heaviest
 const LINES_TTL_MS = 180_000;
 // The chart opens on the shortest period of the dashboard's current view.
 const FIRST_CHART = { short: '1d', long: '6m' };
@@ -236,12 +237,16 @@ function analyse(detail) {
   const quoted = rows.filter((r) => r.contribution != null);
   const direction = (r) => signed(r.changePct, 2).dir;
 
-  const sectors = new Map();
-  for (const r of rows) {
-    const s = sectors.get(r.sector) ?? sectors.set(r.sector, { name: r.sector, weight: 0, contribution: 0 }).get(r.sector);
-    s.weight += r.weight;
-    s.contribution += r.contribution ?? 0;
-  }
+  // Weight and contribution by sector or country; one with no prices at all has no contribution.
+  const totals = (key) => {
+    const groups = new Map();
+    for (const r of rows) {
+      const g = groups.get(r[key]) ?? groups.set(r[key], { name: r[key], weight: 0, contribution: null }).get(r[key]);
+      g.weight += r.weight;
+      if (r.contribution != null) g.contribution = (g.contribution ?? 0) + r.contribution;
+    }
+    return [...groups.values()];
+  };
 
   return {
     ...detail,
@@ -253,7 +258,8 @@ function analyse(detail) {
     coverage: (weight / sum(rows, (r) => r.weight)) * 100,
     lifted: quoted.filter((r) => r.contribution > 0).sort((a, b) => b.contribution - a.contribution).slice(0, MOVERS_SHOWN),
     dragged: quoted.filter((r) => r.contribution < 0).sort((a, b) => a.contribution - b.contribution).slice(0, MOVERS_SHOWN),
-    sectors: [...sectors.values()].sort((a, b) => b.contribution - a.contribution),
+    sectors: totals('sector').sort((a, b) => b.contribution - a.contribution),
+    countries: detail.world ? totals('country').sort((a, b) => b.weight - a.weight).slice(0, COUNTRIES_SHOWN) : null,
   };
 }
 
@@ -298,7 +304,7 @@ function sectorList(sectors) {
       el('span', { class: 'mv-name' }, el('b', { text: s.name })),
       el('span', { class: 'mv-chg', text: `${fmt(s.weight, 1)}%` }),
       el('span', { class: 'mv-bar centred' }, bar),
-      el('span', { class: 'mv-val', text: points(s.contribution) }),
+      el('span', { class: 'mv-val', text: s.contribution == null ? 'no prices' : points(s.contribution) }),
     ));
   }
   return list;
@@ -387,23 +393,24 @@ function renderConstituents() {
   const indexMove = getContext(open.item).changes?.[PERIODS.indexOf(open.period)];
   const gap = indexMove == null || d.weightedMove == null ? 0 : Math.abs(d.weightedMove - indexMove);
   const caution = open.period !== '1d' && gap > Math.max(1.5, Math.abs(indexMove) * 0.15)
-    ? [el('p', { class: 'd-note warn', text: `These constituents add up to ${changeText(d.weightedMove, false).text}, but the index itself moved ${changeText(indexMove, false).text} over this period. The gap comes from companies that joined or left the index, and from dividends where the index counts them, so read this breakdown as a guide rather than an exact account.` })]
+    ? [el('p', { class: 'd-note warn', text: `These constituents add up to ${changeText(d.weightedMove, false).text}, but the index itself moved ${changeText(indexMove, false).text} over this period. The gap comes from companies that joined or left the index, ${d.world ? 'and from members without a price here' : 'and from dividends where the index counts them'}, so read this breakdown as a guide rather than an exact account.` })]
     : [];
   // Just before the open the feed clears every stock's change, so there is no session to break down yet.
   const movers = d.session === 'awaiting'
     ? [el('p', { class: 'd-note', text: 'The new session has not started and the data feed has already cleared the previous session\'s changes. The movers will appear once trading begins.' })]
     : [
-      el('p', { class: 'd-note', text: `${when} Contribution is how much of the index's move came from each name, in percentage points (pp).` }),
+      el('p', { class: 'd-note', text: `${when} Contribution is how much of the index's move came from each name, in percentage points (pp).${d.world ? ' Changes are in US dollars, as the index is.' : ''}${d.world && open.period === '1d' ? ' A share whose market has not traded yet today counts as unchanged.' : ''}` }),
       ...caution,
       el('div', { class: 'd-cols' }, moverList('Lifted it most', d.lifted, scale), moverList('Dragged it most', d.dragged, scale)),
       el('h3', { text: 'By sector' }),
       sectorList(d.sectors),
+      ...(d.countries ? [el('h3', { text: 'By country' }), sectorList(d.countries)] : []),
     ];
   box.replaceChildren(
     el('h3', { text: `What moved the index · ${PERIOD_SHORT[open.period]}` }),
     ...movers,
     el('h3', { text: 'Constituents' }),
     ...constituentTable(d),
-    el('p', { class: 'd-note', text: `Weights are those of the ${d.etf}, which tracks the index, as of ${d.asOf}. Prices cover ${fmt(d.coverage, 1)}% of the index by weight over this period.` }),
+    el('p', { class: 'd-note', text: `Weights are those of the ${d.etf}, which tracks the index, as of ${d.asOf}. Prices cover ${fmt(d.coverage, 1)}% of the index by weight over this period.${d.world ? ' Only the largest members are priced, and fewer over longer periods, to keep within what the price feed allows; some countries it does not cover at all.' : ''}` }),
   );
 }
